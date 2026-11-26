@@ -93,7 +93,7 @@ impl Flicks {
 
     /// Returns whole milliseconds represented by [`Flicks`]
     pub fn as_millis(&self) -> i64 {
-        self.0.div_euclid(FLICKS_PER_SECOND / 1000)
+        self.0.div_euclid(FLICKS_PER_SECOND / 1_000)
     }
 
     /// Returns whole microseconds represented by ['Flicks']
@@ -110,6 +110,12 @@ impl Flicks {
     pub fn as_subsec_nanos(&self) -> i128 {
         let remainder = self.0 % FLICKS_PER_SECOND;
         (remainder as i128 * 10_000).div_euclid(7056)
+    }
+
+    /// Return subsecond milliseconds
+    pub fn as_subsec_millis(&self) -> i64 {
+        let remainder = self.0 % FLICKS_PER_SECOND;
+        remainder.div_euclid(FLICKS_PER_SECOND / 1_000)
     }
 
     /// Create [`Flicks`] from given seconds.
