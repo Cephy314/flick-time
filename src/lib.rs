@@ -86,45 +86,7 @@ impl Flicks {
         Flicks(value)
     }
 
-    /// Calculate the number of flicks per second.
-    ///
-    /// Accepts a `numerator` and `denominator`.
-    ///
-    /// Returns Some(i64) flicks per second value or None if result is 0 or invalid.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// use flick_time::{Flicks};
-    ///
-    /// let fps_24 = Flicks::per_cycle(24,1).expect("Invalid ratio");
-    /// let fps_30_ntsc = Flicks::per_cycle(30_000,1001).expect("Invalid ratio");
-    /// let audio_192kHz = Flicks::per_cycle(192_000,1).expect("Overflow");
-    ///
-    /// assert_eq!(fps_24,Flicks::new(29_400_000));
-    /// assert_eq!(fps_30_ntsc,Flicks::new(23_543_520));
-    /// assert_eq!(audio_192kHz, Flicks::new(3_675));
-    /// assert!(Flicks::per_cycle(705_600_001,1).is_err()); // error due to remainder
-    /// ```
-    pub const fn per_cycle(num: i64, den: i64) -> Result<Flicks> {
-        if num == 0 || den == 0 {
-            return Err(FlickError::DivideByZero(num, den));
-        }
-
-        if FLICKS_PER_SECOND * den % num > 0 {
-            return Err(FlickError::Remainder(num, den));
-        }
-        let Some(top) = FLICKS_PER_SECOND.checked_mul(den) else {
-            return Err(FlickError::Overflow);
-        };
-
-        let Some(flicks) = top.checked_div(num) else {
-            return Err(FlickError::Overflow);
-        };
-        Ok(Flicks(flicks))
-    }
-
-    /// Returns whole seconds represented by [`Flicks`]
+        /// Returns whole seconds represented by [`Flicks`]
     pub fn as_secs(&self) -> i64 {
         self.0.div_euclid(FLICKS_PER_SECOND)
     }
@@ -220,35 +182,112 @@ impl Iterator for FlickIter {
     }
 }
 
-/// Helper enum for common frame rates, sample rates, refresh rates.
+/// Custom flicks per second ratio
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
-pub enum FlicksPerCycle {
+pub struct CustomRate {
+    rate : Flicks
+}
+
+impl CustomRate {
+    /// Create a new [`CustomRate`] with a given [`Flicks`] per second.
+    pub const fn new(flicks: Flicks) -> Self {
+        CustomRate {
+            rate: flicks
+        }
+    } 
+
+    /// Create a new [`CustomRate`] from a ratio.
+    pub const fn from_ratio(den: i64, num: i64) -> Result<Self> {
+        if num == 0 || den == 0 {
+            return Err(FlickError::DivideByZero(num, den));
+        }
+
+        if FLICKS_PER_SECOND * den % num > 0 {
+            return Err(FlickError::Remainder(num, den));
+        }
+        let Some(top) = FLICKS_PER_SECOND.checked_mul(den) else {
+            return Err(FlickError::Overflow);
+        };
+
+        let Some(rate) = top.checked_div(num) else {
+            return Err(FlickError::Overflow);
+        };
+
+        let rate = CustomRate{
+            rate: Flicks(rate)
+        };
+        Ok(rate)
+
+    }
+}
+
+impl Rate for CustomRate {
+    fn flicks(&self) -> Flicks {
+        self.rate
+    }
+}
+
+/// Helper enum for common frame rates.
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+pub enum FramesPerSecond {
+    /// Animation on 3s
+    Fps8,
+    /// Animation on 2s
+    Fps12,
     /// NTSC 24 Fps (24000/1001)
-    Hz23_98,
-    /// 24 Fps
-    Hz24,
-    /// 25 Fps,
-    Hz25,
+    Fps23_98,
+    /// Film - 24 Fps
+    Fps24,
+    /// PAL 25 Fps,
+    Fps25,
     /// NTSC 30 Fps (30000/1001)
-    Hz29_97,
+    Fps29_97,
     /// 30 Fps
-    Hz30,
+    Fps30,
     /// 48 Fps
-    Hz48,
-    /// 50 Fps
-    Hz50,
+    Fps48,
+    /// PAL 50 Fps
+    Fps50,
     /// NTSC 59.94 Fps (600000/1001)
-    Hz59_94,
+    Fps59_94,
     /// 60 Fps
-    Hz60,
+    Fps60,
     /// 90 Fps
-    Hz90,
+    Fps90,
     /// 120 Fps
-    Hz120,
+    Fps120,
     /// 144 Hz
-    Hz144,
+    Fps144,
     /// 240 Hz
-    Hz240,
+    Fps240,
+}
+
+impl Rate for FramesPerSecond {
+    /// Retrieve the number of [`Flick`]s which represents the given frames per second.
+    fn flicks(&self) -> Flicks {
+        match self {
+            Self::Fps8 => Flicks(88_200_000),
+            Self::Fps12 => Flicks(58_800_000),
+            Self::Fps23_98 => Flicks(29_429_400),
+            Self::Fps24 => Flicks(29_400_000),
+            Self::Fps25 => Flicks(28_224_000),
+            Self::Fps29_97 => Flicks(23_543_520),
+            Self::Fps30 => Flicks(23_520_000),
+            Self::Fps48 => Flicks(14_700_000),
+            Self::Fps50 => Flicks(14_122_000),
+            Self::Fps59_94 => Flicks(11_771_760),
+            Self::Fps60 => Flicks(11_760_000),
+            Self::Fps90 => Flicks(7_840_000),
+            Self::Fps120 => Flicks(5_880_000),
+            Self::Fps144 => Flicks(4_900_000),
+            Self::Fps240 => Flicks(2_940_000),
+        }
+    }
+}
+
+/// Helper enum for common audio sample rates
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+pub enum SamplesPerSecond {
     /// 44.1 kHz
     Hz44_100,
     /// 48 kHz
@@ -263,23 +302,10 @@ pub enum FlicksPerCycle {
     Hz192_000,
 }
 
-impl FlicksPerCycle {
+impl Rate for SamplesPerSecond {
     /// Retrieve the number of [`Flick`]s which represents the given Hz per second.
-    pub const fn flicks(self) -> Flicks {
+     fn flicks(&self) -> Flicks {
         match self {
-            Self::Hz23_98 => Flicks(29_429_400),
-            Self::Hz24 => Flicks(29_400_000),
-            Self::Hz25 => Flicks(28_224_000),
-            Self::Hz29_97 => Flicks(23_543_520),
-            Self::Hz30 => Flicks(23_520_000),
-            Self::Hz48 => Flicks(14_700_000),
-            Self::Hz50 => Flicks(14_122_000),
-            Self::Hz59_94 => Flicks(11_771_760),
-            Self::Hz60 => Flicks(11_760_000),
-            Self::Hz90 => Flicks(7_840_000),
-            Self::Hz120 => Flicks(5_880_000),
-            Self::Hz144 => Flicks(4_900_000),
-            Self::Hz240 => Flicks(2_940_000),
             Self::Hz44_100 => Flicks(16_000),
             Self::Hz48_000 => Flicks(14_700),
             Self::Hz88_200 => Flicks(8_000),
@@ -288,4 +314,10 @@ impl FlicksPerCycle {
             Self::Hz192_000 => Flicks(3_675),
         }
     }
+}
+
+/// Provides function for getting flicks per second.
+pub trait Rate {
+    /// Returns [`Flicks`] per second.
+    fn flicks(&self) -> Flicks;
 }
