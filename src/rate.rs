@@ -200,4 +200,11 @@ mod tests {
         assert!(rate.is_err());
         assert!(matches!(rate,Err(FlickError::InvalidRatio)));
     }
+
+    #[test]
+    fn custom_rate_from_ratio_rejects_overflow() {
+        let rate = CustomRate::from_ratio(1,i64::MAX);
+        assert!(rate.is_err());
+        assert!(matches!(rate,Err(FlickError::Overflow)));
+    }
 }
