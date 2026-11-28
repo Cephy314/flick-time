@@ -38,7 +38,7 @@ impl CustomRate {
     ///
     /// `den` and `num` must be positive.
     pub const fn from_ratio(num: i64, den: i64) -> Result<Self> {
-        
+
         // Reject zero or negative numbers as they make nonsense ratios.
         if num <= 0 || den <= 0 {
             return Err(FlickError::InvalidRatio);
@@ -52,7 +52,7 @@ impl CustomRate {
         let Some(rate) = top.checked_div(num) else {
             return Err(FlickError::Overflow);
         };
-        
+
         // Reject ratios that do not divide evenly into `FLICKS_PER_SECOND`
         if top % num != 0 {
             return Err(FlickError::Remainder(num, den));
@@ -206,5 +206,13 @@ mod tests {
         let rate = CustomRate::from_ratio(1,i64::MAX);
         assert!(rate.is_err());
         assert!(matches!(rate,Err(FlickError::Overflow)));
+    }
+
+    #[test]
+    fn count_in_duration_returns_expected_frames() {
+        let duration = Duration::new(10,0);
+        assert_eq!(FramesPerSecond::Fps48.count_in_duration(&duration).unwrap(), 480);
+        assert_eq!(FramesPerSecond::Fps29_97.count_in_duration(&duration).unwrap(), 299);
+        assert_eq!(FramesPerSecond::Fps24.count_in_duration(&duration).unwrap(), 240);
     }
 }
